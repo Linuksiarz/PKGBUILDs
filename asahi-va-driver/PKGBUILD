@@ -1,0 +1,67 @@
+# VA-API driver for the Apple Video Decoder (AVD) on Apple Silicon.
+#
+# asahi-va-driver is the AsahiLinux continuation of sofus13's AVD-capable
+# fork of megi's libva V4L2 Request driver (previously packaged here as
+# libva-v4l2_request-avd).  Since 2.0 it installs asahi_drv_video.so
+# directly, which libva picks for the Asahi DRM render node.
+
+pkgname=asahi-va-driver
+pkgver=2.0
+pkgrel=1
+pkgdesc='VA-API driver for V4L2 stateless decoders on Apple Silicon (Apple Video Decoder)'
+arch=('aarch64')
+url="https://github.com/AsahiLinux/asahi-va-driver"
+license=('GPL-3.0-or-later')
+
+# Built against ALARM's current libva headers this exports
+# __vaDriverInit_1_24.  Newer libva loaders accept older minor driver
+# interfaces, while a pre-2.24 loader cannot load this build.
+depends=('glibc' 'libdrm' 'libva>=2.24')
+makedepends=('meson' 'linux-api-headers')
+
+provides=('libva-v4l2_request-avd' 'libva-driver')
+replaces=('libva-v4l2_request-avd')
+conflicts=(
+  'libva-v4l2_request-avd'
+  'libva-v4l2_request'
+  'libva-v4l2-request'
+  'libva-v4l2-request-git'
+)
+
+install="$pkgname.install"
+source=(
+  "$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz"
+  "$pkgname.env-generator"
+  "$pkgname.profile"
+)
+sha256sums=('bea399ac29dfa8ca8e18cc63ba559e136043b152674f55588b07453a9196619a'
+            'c585e75050dcb9e9843854a4a523bd40bc000919e944f9917a4bd47515945409'
+            'a3ba3ca181065ca80b9710d7247637c412878b8840b1feb31066756a52c1a8c0')
+
+build() {
+  # Let libva's pkg-config data select /usr/lib/dri.  The available codecs are
+  # selected from the V4L2 stateless interfaces in linux-api-headers.
+  meson setup \
+    --prefix=/usr \
+    --buildtype=plain \
+    --wrap-mode=nodownload \
+    "$pkgname-$pkgver" build
+
+  meson compile -C build
+}
+
+package() {
+  meson install -C build --destdir "$pkgdir"
+
+  install -Dm644 "$pkgname-$pkgver/COPYING" \
+    "$pkgdir/usr/share/licenses/$pkgname/COPYING"
+  install -Dm644 "$pkgname-$pkgver/README" \
+    "$pkgdir/usr/share/doc/$pkgname/README"
+
+  # Set LIBVA_DRIVER_NAME=asahi where libva cannot select the driver from a
+  # GPU render node (no Asahi GPU driver yet, e.g. M3).
+  install -Dm755 "$pkgname.env-generator" \
+    "$pkgdir/usr/lib/systemd/user-environment-generators/40-$pkgname"
+  install -Dm644 "$pkgname.profile" \
+    "$pkgdir/etc/profile.d/$pkgname.sh"
+}
